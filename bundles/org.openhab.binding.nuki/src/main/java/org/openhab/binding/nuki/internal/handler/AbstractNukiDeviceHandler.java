@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -97,7 +98,12 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
                     new IllegalStateException());
             return defaultValue;
         } else {
-            return consumer.apply(client);
+            try {
+                return consumer.apply(client);
+            } catch (CancellationException e) {
+                logger.debug("Request to Bridge for nukiId[{}] was cancelled", configuration.nukiId);
+                return defaultValue;
+            }
         }
     }
 
