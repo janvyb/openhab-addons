@@ -35,8 +35,6 @@ import org.openhab.binding.nuki.internal.dto.BridgeApiDeviceStateDto;
 import org.openhab.binding.nuki.internal.dto.BridgeApiListDeviceDto;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DateTimeType;
-import org.openhab.core.library.types.DecimalType;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -271,8 +269,15 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
     }
 
     /**
+     * Method called when communication with the device failed, so the last known state can no longer be trusted.
+     * Implementors should set channels describing the device state to an undefined value, never to a value which
+     * claims a known state.
+     */
+    protected abstract void resetState();
+
+    /**
      * Get type of this device
-     * 
+     *
      * @return Device type
      */
     protected abstract int getDeviceType();
@@ -325,11 +330,7 @@ public abstract class AbstractNukiDeviceHandler<T extends NukiDeviceConfiguratio
 
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, nukiBaseResponse.getMessage());
 
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_LOCK, OnOffType.OFF, Function.identity());
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_STATE, NukiBindingConstants.LOCK_STATES_UNDEFINED,
-                DecimalType::new);
-        updateState(NukiBindingConstants.CHANNEL_SMARTLOCK_DOOR_STATE, NukiBindingConstants.DOORSENSOR_STATES_UNKNOWN,
-                DecimalType::new);
+        resetState();
 
         withBridgeAsync(bridge -> {
             bridge.checkBridgeOnline();
