@@ -24,6 +24,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.nuki.internal.constants.NukiBindingConstants;
 import org.openhab.binding.nuki.internal.constants.NukiLinkBuilder;
@@ -46,48 +47,45 @@ import com.google.gson.Gson;
  *
  * @author Markus Katter - Initial contribution
  * @author Jan Vybíral - Hashed token authentication
- * @author Reto Hui - Bound bridge request time
  */
 @NonNullByDefault
 public class NukiHttpClient {
-
-    // Lock actions and direct state reads wait for Bluetooth.
-    private static final long REQUEST_TIMEOUT_MS = 45_000;
 
     private final Logger logger = LoggerFactory.getLogger(NukiHttpClient.class);
 
     private final HttpClient httpClient;
     private final Gson gson;
     private final NukiLinkBuilder linkBuilder;
-    private final long requestTimeoutMs;
+    private final int requestTimeoutSeconds;
 
-    public NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder) {
-        this(httpClient, linkBuilder, REQUEST_TIMEOUT_MS);
-    }
-
-    NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder, long requestTimeoutMs) {
+    /**
+     * @param requestTimeoutSeconds total time limit for a single Bridge request. Lock actions are answered by the
+     *            Bridge only after the lock has finished moving, so this must be comfortably above that.
+     */
+    public NukiHttpClient(HttpClient httpClient, NukiLinkBuilder linkBuilder, int requestTimeoutSeconds) {
         logger.debug("Instantiating NukiHttpClient");
         this.httpClient = httpClient;
         this.linkBuilder = linkBuilder;
-        this.requestTimeoutMs = requestTimeoutMs;
+        this.requestTimeoutSeconds = requestTimeoutSeconds;
         gson = new Gson();
     }
 
     private synchronized ContentResponse executeRequest(URI uri)
             throws InterruptedException, ExecutionException, TimeoutException {
         logger.debug("executeRequest({})", uri);
-        ContentResponse contentResponse = httpClient.newRequest(uri).timeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
-                .send();
+        ContentResponse contentResponse = httpClient.newRequest(uri).method(HttpMethod.GET)
+                .timeout(requestTimeoutSeconds, TimeUnit.SECONDS).send();
         logger.debug("contentResponseAsString[{}]", contentResponse.getContentAsString());
         return contentResponse;
     }
 
     private NukiBaseResponse handleException(Exception e) {
         if (e instanceof TimeoutException) {
-            logger.debug("Nuki bridge request timed out: {}", e.getMessage());
-            return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408, "Timeout while calling the Nuki bridge");
-        }
-        if (e instanceof ExecutionException) {
+            logger.debug("Request timed out after {}s! Check IP/Port configuration and if Nuki Bridge is powered on!",
+                    requestTimeoutSeconds);
+            return new NukiBaseResponse(HttpStatus.REQUEST_TIMEOUT_408,
+                    "Request timed out! Check IP/Port configuration and if Nuki Bridge is powered on!");
+        } else if (e instanceof ExecutionException) {
             Throwable cause = e.getCause();
             if (cause instanceof HttpResponseException causeException) {
                 int status = causeException.getResponse().getStatus();

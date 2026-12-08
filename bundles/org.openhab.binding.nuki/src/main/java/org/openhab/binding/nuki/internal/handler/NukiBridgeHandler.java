@@ -116,7 +116,7 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "apiToken setting is unset");
         } else {
             NukiLinkBuilder linkBuilder = new NukiLinkBuilder(ip, port, apiToken, this.config.secureToken);
-            nukiHttpClient = new NukiHttpClient(httpClient, linkBuilder);
+            nukiHttpClient = new NukiHttpClient(httpClient, linkBuilder, config.timeout);
             scheduler.execute(this::initializeHandler);
             checkBridgeOnlineJob = scheduler.scheduleWithFixedDelay(this::checkBridgeOnline, JOB_INTERVAL, JOB_INTERVAL,
                     TimeUnit.SECONDS);
