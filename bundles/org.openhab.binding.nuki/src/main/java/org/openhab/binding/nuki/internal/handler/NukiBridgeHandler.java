@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.nuki.internal.handler;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -240,6 +241,27 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
         }, null);
     }
 
+    /**
+     * Finds callbacks which were registered by this openHAB instance but are not usable anymore.
+     *
+     * @param callbacks Callbacks registered on the Bridge
+     * @param callbackUrl URL which is going to be registered
+     * @return IDs of callbacks to be removed, never including a callback with exactly the given URL
+     */
+    static List<Integer> findStaleCallbackIds(List<BridgeApiCallbackListCallbackDto> callbacks, String callbackUrl) {
+        // The query of the URL identifies this openHAB instance, so the same path and query on a different host is
+        // a callback of this instance registered with an address it no longer has. Derived from the URL being
+        // registered, so that it cannot get out of sync with the identifier used when creating it.
+        URI uri = URI.create(callbackUrl);
+        String pathAndQuery = uri.getRawPath() + "?" + uri.getRawQuery();
+        // registered without query by previous binding version
+        String urlWithoutQuery = UriBuilder.fromUri(callbackUrl).replaceQuery("").build().toString();
+
+        return callbacks.stream().filter(cb -> !cb.getUrl().equals(callbackUrl))
+                .filter(cb -> cb.getUrl().endsWith(pathAndQuery) || cb.getUrl().equals(urlWithoutQuery))
+                .map(BridgeApiCallbackListCallbackDto::getId).toList();
+    }
+
     private void manageNukiBridgeCallbacks() {
         String callback = callbackUrl;
         if (callback == null) {
@@ -254,21 +276,13 @@ public class NukiBridgeHandler extends BaseBridgeHandler {
             return;
         }
 
-        List<Integer> callbacksToRemove = new ArrayList<>(3);
-
         // callback already registered - do nothing
         if (callbacks.stream().anyMatch(cb -> cb.getUrl().equals(callback))) {
             logger.debug("callbackUrl[{}] already existing on Bridge[{}].", callbackUrl, this.config.ip);
             return;
         }
-        // delete callbacks for this bridge registered for different host
-        String path = NukiLinkBuilder.callbackPath(getThing().getUID().getId()).build().toString();
-        callbacks.stream().filter(cb -> cb.getUrl().endsWith(path)).map(BridgeApiCallbackListCallbackDto::getId)
-                .forEach(callbacksToRemove::add);
-        // delete callbacks for this bridge registered without bridgeId query (created by previous binding version)
-        String urlWithoutQuery = UriBuilder.fromUri(callback).replaceQuery("").build().toString();
-        callbacks.stream().filter(cb -> cb.getUrl().equals(urlWithoutQuery))
-                .map(BridgeApiCallbackListCallbackDto::getId).forEach(callbacksToRemove::add);
+
+        List<Integer> callbacksToRemove = new ArrayList<>(findStaleCallbackIds(callbacks, callback));
 
         if (callbacks.size() - callbacksToRemove.size() == 3) {
             logger.debug("Already 3 callback URLs existing on Bridge[{}] - Removing ID 0!", this.config.ip);
